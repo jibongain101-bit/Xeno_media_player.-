@@ -1,0 +1,60 @@
+name: Build XENO APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project files from Markdown
+        run: |
+          python3 -c '
+          import re, os, glob
+
+          md_files = [f for f in glob.glob("*.md") if f.lower() != "readme.md"]
+          if not md_files:
+              print("Error: Markdown file not found!")
+              exit(1)
+
+          with open(md_files[0], "r", encoding="utf-8") as f:
+              text = f.read()
+
+          pattern = re.compile(r"##\s+\d+\.\s+`([^`]+)`\s*\n+```[^\n]*\n(.*?)\n```", re.DOTALL)
+          matches = pattern.findall(text)
+          print(f"Found {len(matches)} files in {md_files[0]}.")
+
+          if len(matches) < 40:
+              print("Error: Could not parse files properly.")
+              exit(1)
+
+          for path, content in matches:
+              if path == ".github/workflows/build.yml":
+                  continue
+              d = os.path.dirname(path)
+              if d:
+                  os.makedirs(d, exist_ok=True)
+              with open(path, "w", encoding="utf-8") as out:
+                  out.write(content)
+          print("All project files unpacked successfully!")
+          '
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XENO-Media-Player-APK
+          path: app/build/outputs/apk/release/*.apk
